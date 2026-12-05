@@ -27,7 +27,7 @@ object NetworkClient {
             .writeTimeout(10, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
-                    .header("User-Agent", "NewTube-Android/1.0")
+                    .header("User-Agent", chain.request().header("User-Agent") ?: "NewTube-Android/1.0")
                     .header("Accept", "application/json")
                     .build()
                 chain.proceed(request)
