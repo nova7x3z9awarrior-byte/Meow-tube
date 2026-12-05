@@ -1,0 +1,6 @@
+{
+  "name": "NewTube",
+  "description": "Touch-first privacy-focused video player with Media3 playback, SponsorBlock segment skipping, DeArrow titles, Return Dislike counts, Picture-in-Picture, and local subscriptions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
