@@ -81,19 +81,33 @@ object InnerTubeApi {
         }
 
     suspend fun feed(category: String): List<VideoItem> = withContext(Dispatchers.IO) {
-        if (category.equals("Trending", true)) {
+        val normalized = category.trim().lowercase()
+        val browseId = when (normalized) {
+            "home" -> "FEwhat_to_watch"
+            "trending" -> "FEtrending"
+            else -> null
+        }
+        if (browseId != null) {
             var last: Throwable? = null
             for (profile in profiles) {
                 try {
-                    val root = post("browse", profile, requestBody(profile).put("browseId", "FEwhat_to_watch"))
+                    val root = post("browse", profile, requestBody(profile).put("browseId", browseId))
                     val items = parseVideos(root)
                     if (items.isNotEmpty()) return@withContext items
                 } catch (t: Throwable) { last = t }
             }
-            // A search-based discovery feed is a practical fallback if the home browse endpoint changes.
+            if (normalized == "home") {
+                // Keep the fallback aligned with Home recommendations, not the Trending page.
+                return@withContext search("popular videos").first
+            }
             return@withContext search("trending videos").first
         }
-        search(category).first
+        val query = when (normalized) {
+            "science & tech" -> "science technology"
+            "films" -> "movie trailers"
+            else -> category
+        }
+        search(query).first
     }
 
     suspend fun channelVideos(channelId: String): List<VideoItem> = withContext(Dispatchers.IO) {
