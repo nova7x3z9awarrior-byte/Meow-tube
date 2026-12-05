@@ -27,7 +27,9 @@ class MainActivity : ComponentActivity() {
             NewTubeApp(
                 viewModel = viewModel,
                 widthSizeClass = windowSizeClass.widthSizeClass,
-                onEnterPip = { enterPipIfSupported() }
+                onEnterPip = { enterPipIfSupported() },
+                onGoogleSignIn = { viewModel.signInWithGoogle(this) },
+                onGoogleSignOut = { viewModel.signOutFromGoogle(this) }
             )
         }
     }
