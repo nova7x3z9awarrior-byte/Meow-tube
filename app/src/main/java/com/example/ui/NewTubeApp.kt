@@ -161,7 +161,8 @@ fun NewTubeApp(
                                 onPlayVideo = { video, queue -> viewModel.playVideo(video, queue) },
                                 onToggleSave = viewModel::toggleSaveVideo,
                                 onToggleSubscribeChannel = viewModel::toggleChannelSubscription,
-                                onOpenSettingsTab = { viewModel.selectTab(AppTab.SETTINGS) }
+                                onOpenSettingsTab = { viewModel.selectTab(AppTab.SETTINGS) },
+                                onOpenSubscriptions = { viewModel.selectTab(AppTab.SUBSCRIPTIONS) }
                             )
 
                             AppTab.SUBSCRIPTIONS -> SubscriptionsScreen(
