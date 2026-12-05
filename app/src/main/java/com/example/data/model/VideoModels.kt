@@ -18,8 +18,9 @@ enum class AppTab(val label: String) {
 }
 
 enum class FeedCategory(val label: String, val invidiousType: String) {
-    TRENDING("Trending", "default"),
-    TECH("Science & Tech", "Gaming"), // mapped cleanly below via query/trending
+    HOME("Home", "home"),
+    TRENDING("Trending", "trending"),
+    TECH("Science & Tech", "tech"),
     MUSIC("Music", "Music"),
     GAMING("Gaming", "Gaming"),
     MOVIES("Films", "Movies")
