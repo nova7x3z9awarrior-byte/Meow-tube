@@ -107,7 +107,7 @@ class NewTubeViewModel(application: Application) : AndroidViewModel(application)
     private val _selectedTab = MutableStateFlow(AppTab.HOME)
     val selectedTab: StateFlow<AppTab> = _selectedTab.asStateFlow()
 
-    private val _selectedCategory = MutableStateFlow(FeedCategory.TRENDING)
+    private val _selectedCategory = MutableStateFlow(FeedCategory.HOME)
     val selectedCategory: StateFlow<FeedCategory> = _selectedCategory.asStateFlow()
 
     private val _feedState = MutableStateFlow<FeedUiState>(FeedUiState.Loading)
