@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -8,6 +9,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import com.example.data.auth.GoogleAuthManager
+import com.example.data.auth.GoogleAccountState
 import com.example.data.local.NewTubeDatabase
 import com.example.data.local.SavedVideoEntity
 import com.example.data.local.SettingsDataStore
@@ -89,6 +92,8 @@ class NewTubeViewModel(application: Application) : AndroidViewModel(application)
     private val database = NewTubeDatabase.getInstance(application)
     private val repository = VideoRepository(database)
     private val settingsStore = SettingsDataStore(application)
+    private val googleAuthManager = GoogleAuthManager(application)
+    val googleAccountState: StateFlow<GoogleAccountState> = googleAuthManager.state
 
     val player = PlayerHolder.getOrCreate(application)
 
@@ -175,6 +180,14 @@ class NewTubeViewModel(application: Application) : AndroidViewModel(application)
         player.addListener(playerListener)
         loadHomeFeed()
         startPlaybackProgressLoop()
+    }
+
+    fun signInWithGoogle(activity: Activity) {
+        viewModelScope.launch { googleAuthManager.signIn(activity) }
+    }
+
+    fun signOutFromGoogle(activity: Activity) {
+        viewModelScope.launch { googleAuthManager.signOut(activity) }
     }
 
     private fun startPlaybackProgressLoop() {
