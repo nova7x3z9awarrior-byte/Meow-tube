@@ -329,110 +329,29 @@ fun SettingsScreen(
             }
         }
 
-        // Backend Instances
+        // Direct YouTube InnerTube backend
         item {
-            SettingsSectionCard(title = "Privacy Backend Instance") {
+            SettingsSectionCard(title = "YouTube Connection") {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Rounded.Dns,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = SponsorEmerald,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Invidious / Piped API Node",
+                            text = "Native YouTube InnerTube",
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "NewTube fetches feeds without Google trackers or ad SDKs. If one instance is slow, pick another or enter your own.",
+                        text = "Feeds, search, channel uploads and video details connect directly to YouTube. No public Piped or Invidious API node is required.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    CURATED_INSTANCES.forEach { instance ->
-                        val isSelected = settings.instanceBaseUrl.equals(instance.baseUrl, ignoreCase = true)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    customInstanceInput = instance.baseUrl
-                                    onSelectInstance(instance.baseUrl)
-                                }
-                                .padding(vertical = 6.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    customInstanceInput = instance.baseUrl
-                                    onSelectInstance(instance.baseUrl)
-                                }
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = instance.name,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = instance.baseUrl.trimEnd('/'),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Active instance",
-                                    tint = SponsorEmerald,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = customInstanceInput,
-                        onValueChange = { customInstanceInput = it },
-                        label = { Text("Custom Instance URL") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("custom_instance_input")
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { onSelectInstance(customInstanceInput) },
-                            modifier = Modifier.testTag("apply_instance_button")
-                        ) {
-                            Text("Apply")
-                        }
-                        OutlinedButton(
-                            onClick = { onTestInstance(customInstanceInput) },
-                            modifier = Modifier.testTag("test_instance_button")
-                        ) {
-                            Text("Test Connection")
-                        }
-                    }
-                    if (instanceTestStatus != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = instanceTestStatus,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = if (instanceTestStatus.startsWith("Connected")) {
-                                SponsorEmerald
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
-                        )
-                    }
                 }
             }
         }
