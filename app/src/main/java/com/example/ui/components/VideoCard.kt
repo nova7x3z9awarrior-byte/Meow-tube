@@ -61,9 +61,9 @@ fun VideoFeedCard(
             .fillMaxWidth()
             .testTag("video_card_${video.videoId}")
             .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(0.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = MaterialTheme.colorScheme.background
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -72,7 +72,7 @@ fun VideoFeedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 if (video.thumbnailUrl.isNotBlank()) {
@@ -159,13 +159,13 @@ fun VideoFeedCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 2.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 ChannelAvatar(
                     avatarUrl = video.channelAvatarUrl,
                     channelName = video.channelName,
-                    size = 40.dp
+                    size = 36.dp
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
