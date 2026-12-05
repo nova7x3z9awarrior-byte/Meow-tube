@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.auth.GoogleAccountState
 import com.example.data.local.UserSettings
 import com.example.data.model.CURATED_INSTANCES
 import com.example.data.model.SponsorCategory
@@ -70,6 +71,9 @@ import com.example.ui.theme.ThemePreference
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
+    googleAccount: GoogleAccountState,
+    onGoogleSignIn: () -> Unit,
+    onGoogleSignOut: () -> Unit,
     instanceTestStatus: String?,
     onSetSponsorBlockEnabled: (Boolean) -> Unit,
     onToggleSponsorCategory: (SponsorCategory) -> Unit,
@@ -96,10 +100,56 @@ fun SettingsScreen(
     ) {
         item {
             Text(
-                text = "You & Extensions",
+                text = "You",
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground
             )
+        }
+
+        item {
+            SettingsSectionCard(title = "Google Account") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (googleAccount.isSignedIn) googleAccount.displayName ?: "Signed in" else "Sign in to your account",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (googleAccount.isSignedIn) {
+                        Text(
+                            text = googleAccount.email.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = onGoogleSignOut,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Sign out") }
+                    } else {
+                        Text(
+                            text = "Use your Google account to create an account profile in MeowTube. Firebase configuration is required before sign-in can work.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = onGoogleSignIn,
+                            enabled = !googleAccount.isLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (googleAccount.isLoading) "Connecting..." else "Continue with Google")
+                        }
+                    }
+                    googleAccount.error?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
         }
 
         // SponsorBlock Impact Card
