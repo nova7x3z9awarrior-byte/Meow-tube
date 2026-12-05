@@ -21,12 +21,15 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -90,6 +93,7 @@ fun HomeScreen(
     onToggleSave: (VideoItem, Boolean) -> Unit,
     onToggleSubscribeChannel: (ChannelSearchResult, Boolean) -> Unit,
     onOpenSettingsTab: () -> Unit,
+    onOpenSubscriptions: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val savedIds = savedVideos.map { it.videoId }.toSet()
@@ -132,7 +136,7 @@ fun HomeScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = "NewTube logo",
+                    contentDescription = "MeowTube logo",
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier
                         .padding(6.dp)
@@ -141,7 +145,7 @@ fun HomeScreen(
             }
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "NewTube",
+                text = "MeowTube",
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground
             )
@@ -172,17 +176,6 @@ fun HomeScreen(
             }
             Spacer(modifier = Modifier.weight(1f))
             IconButton(
-                onClick = onRefreshFeed,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("home_refresh_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh feed"
-                )
-            }
-            IconButton(
                 onClick = { onSearchActiveChange(true) },
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
@@ -190,8 +183,25 @@ fun HomeScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
-                    contentDescription = "Search videos or paste URL"
+                    contentDescription = "Search YouTube"
                 )
+            }
+            IconButton(
+                onClick = onRefreshFeed,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("home_refresh_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh Home feed"
+                )
+            }
+            IconButton(
+                onClick = onOpenSettingsTab,
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("home_account_button")
+            ) {
+                Icon(Icons.Rounded.AccountCircle, contentDescription = "You and account")
             }
         }
 
@@ -201,7 +211,19 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(bottom = 8.dp)
         ) {
-            items(FeedCategory.entries) { category ->
+            itemsIndexed(FeedCategory.entries.toList()) { index, category ->
+                if (index == 1) {
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenSubscriptions,
+                        label = { Text("Subs") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        modifier = Modifier.testTag("home_subs_chip")
+                    )
+                }
                 val selected = category == selectedCategory
                 FilterChip(
                     selected = selected,
