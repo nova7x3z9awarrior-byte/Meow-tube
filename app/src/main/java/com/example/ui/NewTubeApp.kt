@@ -51,9 +51,12 @@ import com.example.ui.theme.NewTubeTheme
 fun NewTubeApp(
     viewModel: NewTubeViewModel,
     widthSizeClass: WindowWidthSizeClass,
-    onEnterPip: () -> Unit
+    onEnterPip: () -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onGoogleSignOut: () -> Unit
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val googleAccount by viewModel.googleAccountState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val feedState by viewModel.feedState.collectAsStateWithLifecycle()
@@ -198,6 +201,9 @@ fun NewTubeApp(
 
                             AppTab.SETTINGS -> SettingsScreen(
                                 settings = settings,
+                                googleAccount = googleAccount,
+                                onGoogleSignIn = onGoogleSignIn,
+                                onGoogleSignOut = onGoogleSignOut,
                                 instanceTestStatus = instanceTestStatus,
                                 onSetSponsorBlockEnabled = viewModel::setSponsorBlockEnabled,
                                 onToggleSponsorCategory = viewModel::toggleSponsorCategory,
