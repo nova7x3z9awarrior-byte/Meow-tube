@@ -15,6 +15,7 @@ import com.example.data.model.SponsorSegment
 import com.example.data.model.StreamOption
 import com.example.data.model.VideoDetail
 import com.example.data.model.VideoItem
+import com.example.data.remote.InnerTubeApi
 import com.example.data.remote.InvidiousVideoItemDto
 import com.example.data.remote.NetworkClient
 import com.example.data.remote.PipedStreamItemDto
@@ -137,421 +138,97 @@ class VideoRepository(private val database: NewTubeDatabase) {
         }
     }
 
-    suspend fun fetchFeed(
-        category: FeedCategory,
-        settings: UserSettings
-    ): Result<List<VideoItem>> = withContext(Dispatchers.IO) {
-        val instances = orderedInstances(settings.instanceBaseUrl)
-        var lastError: Throwable? = null
-
-        for (instance in instances) {
-            try {
-                val rawItems = when (instance.type) {
-                    InstanceType.INVIDIOUS -> {
-                        val api = NetworkClient.invidiousApi(instance.baseUrl)
-                        if (category == FeedCategory.TECH) {
-                            api.search(query = "technology engineering science", type = "video")
-                                .mapNotNull { it.toVideoItem(instance.baseUrl) }
-                        } else {
-                            api.getTrending(type = category.invidiousType)
-                                .mapNotNull { it.toVideoItem(instance.baseUrl) }
-                        }
-                    }
-
-                    InstanceType.PIPED -> {
-                        val api = NetworkClient.pipedApi(instance.baseUrl)
-                        if (category == FeedCategory.TRENDING) {
-                            api.getTrending().mapNotNull { it.toVideoItem(instance.baseUrl) }
-                        } else {
-                            api.search(query = category.label, filter = "videos")
-                                .items.orEmpty()
-                                .mapNotNull { it.toVideoItem(instance.baseUrl) }
-                        }
-                    }
-                }
-                if (rawItems.isNotEmpty()) {
-                    val filtered = applyShortsFilter(rawItems, settings.hideShorts)
-                    val enriched = if (settings.deArrowEnabled) {
-                        enrichTopWithDeArrow(filtered.take(10)) + filtered.drop(10)
-                    } else {
-                        filtered
-                    }
-                    return@withContext Result.success(enriched)
-                }
-            } catch (t: Throwable) {
-                lastError = t
-            }
-        }
-        Result.failure(lastError ?: IllegalStateException("Unable to reach any NewTube backend instance"))
-    }
-
-    suspend fun search(
-        query: String,
-        settings: UserSettings
-    ): Result<Pair<List<VideoItem>, List<ChannelSearchResult>>> = withContext(Dispatchers.IO) {
-        val trimmed = query.trim()
-        if (trimmed.isBlank()) {
-            return@withContext Result.success(emptyList<VideoItem>() to emptyList())
-        }
-
-        // Direct media URL support (MP4, HLS m3u8, DASH mpd)
-        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-            val ytId = extractYouTubeVideoId(trimmed)
-            if (ytId != null) {
-                val detailResult = fetchVideoDetail(
-                    fallbackItem = VideoItem(
-                        videoId = ytId,
-                        title = "YouTube Video ($ytId)",
-                        channelName = "Loading channel...",
-                        channelId = ""
-                    ),
-                    settings = settings
-                )
-                return@withContext detailResult.map { detail ->
-                    listOf(detail.video) to emptyList()
-                }
-            }
-            if (trimmed.contains(".mp4", true) ||
-                trimmed.contains(".m3u8", true) ||
-                trimmed.contains(".mpd", true) ||
-                trimmed.contains(".webm", true)
-            ) {
-                val directItem = VideoItem(
-                    videoId = "direct_${trimmed.hashCode()}",
-                    title = trimmed.substringAfterLast('/').substringBefore('?').ifBlank { "Direct Stream" },
-                    channelName = trimmed.substringAfter("://").substringBefore('/'),
-                    channelId = "direct",
-                    directStreamUrl = trimmed
-                )
-                return@withContext Result.success(listOf(directItem) to emptyList())
+    suspend fun fetchFeed(category: FeedCategory, settings: UserSettings): Result<List<VideoItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val items = InnerTubeApi.feed(category.label)
+                val filtered = applyShortsFilter(items, settings.hideShorts)
+                if (settings.deArrowEnabled) enrichTopWithDeArrow(filtered.take(10)) + filtered.drop(10) else filtered
             }
         }
 
-        val instances = orderedInstances(settings.instanceBaseUrl)
-        var lastError: Throwable? = null
-
-        for (instance in instances) {
-            try {
-                val (videos, channels) = when (instance.type) {
-                    InstanceType.INVIDIOUS -> {
-                        val results = NetworkClient.invidiousApi(instance.baseUrl)
-                            .search(query = trimmed, type = "all")
-                        val v = results.filter { it.type == "video" || it.videoId != null }
-                            .mapNotNull { it.toVideoItem(instance.baseUrl) }
-                        val c = results.filter { it.type == "channel" }
-                            .mapNotNull { it.toChannelResult(instance.baseUrl) }
-                        v to c
-                    }
-
-                    InstanceType.PIPED -> {
-                        val results = NetworkClient.pipedApi(instance.baseUrl)
-                            .search(query = trimmed, filter = "all")
-                            .items.orEmpty()
-                        val v = results.filter { it.type == "stream" || it.url?.contains("/watch?v=") == true }
-                            .mapNotNull { it.toVideoItem(instance.baseUrl) }
-                        val c = results.filter { it.type == "channel" || it.url?.startsWith("/channel/") == true }
-                            .mapNotNull { it.toChannelResult(instance.baseUrl) }
-                        v to c
-                    }
+    suspend fun search(query: String, settings: UserSettings): Result<Pair<List<VideoItem>, List<ChannelSearchResult>>> =
+        withContext(Dispatchers.IO) {
+            val trimmed = query.trim()
+            if (trimmed.isBlank()) return@withContext Result.success(emptyList<VideoItem>() to emptyList())
+            if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                val ytId = extractYouTubeVideoId(trimmed)
+                if (ytId != null) {
+                    val result = fetchVideoDetail(VideoItem(videoId = ytId, title = "YouTube Video", channelName = "Loading...", channelId = ""), settings)
+                    return@withContext result.map { listOf(it.video) to emptyList() }
                 }
-                val filteredVideos = applyShortsFilter(videos, settings.hideShorts)
-                return@withContext Result.success(filteredVideos to channels)
-            } catch (t: Throwable) {
-                lastError = t
+                if (listOf(".mp4", ".m3u8", ".mpd", ".webm").any { trimmed.contains(it, true) }) {
+                    val item = VideoItem(videoId = "direct_${trimmed.hashCode()}", title = trimmed.substringAfterLast('/').substringBefore('?').ifBlank { "Direct Stream" }, channelName = trimmed.substringAfter("://").substringBefore('/'), channelId = "direct", directStreamUrl = trimmed)
+                    return@withContext Result.success(listOf(item) to emptyList())
+                }
+            }
+            runCatching {
+                val (videos, channels) = InnerTubeApi.search(trimmed)
+                applyShortsFilter(videos, settings.hideShorts) to channels
             }
         }
-        Result.failure(lastError ?: IllegalStateException("Search failed on all instances"))
-    }
 
-    suspend fun fetchSubscriptionsFeed(
-        subscriptions: List<SubscriptionEntity>,
-        settings: UserSettings
-    ): Result<List<VideoItem>> = withContext(Dispatchers.IO) {
-        if (subscriptions.isEmpty()) return@withContext Result.success(emptyList())
-        val instances = orderedInstances(settings.instanceBaseUrl)
-
-        for (instance in instances) {
-            try {
-                val allVideos = coroutineScope {
-                    subscriptions.take(10).map { sub ->
+    suspend fun fetchSubscriptionsFeed(subscriptions: List<SubscriptionEntity>, settings: UserSettings): Result<List<VideoItem>> =
+        withContext(Dispatchers.IO) {
+            if (subscriptions.isEmpty()) return@withContext Result.success(emptyList())
+            runCatching {
+                coroutineScope {
+                    subscriptions.take(20).map { sub ->
                         async {
                             runCatching {
-                                when (instance.type) {
-                                    InstanceType.INVIDIOUS -> {
-                                        NetworkClient.invidiousApi(instance.baseUrl)
-                                            .getChannelVideos(sub.channelId)
-                                            .videos.orEmpty()
-                                            .mapNotNull { dto ->
-                                                dto.toVideoItem(instance.baseUrl)?.copy(
-                                                    channelName = sub.channelName,
-                                                    channelId = sub.channelId,
-                                                    channelAvatarUrl = sub.avatarUrl
-                                                )
-                                            }
-                                    }
-
-                                    InstanceType.PIPED -> {
-                                        val ch = NetworkClient.pipedApi(instance.baseUrl)
-                                            .getChannel(sub.channelId)
-                                        ch.relatedStreams.orEmpty().mapNotNull { dto ->
-                                            dto.toVideoItem(instance.baseUrl)?.copy(
-                                                channelName = sub.channelName,
-                                                channelId = sub.channelId,
-                                                channelAvatarUrl = sub.avatarUrl
-                                            )
-                                        }
-                                    }
+                                InnerTubeApi.channelVideos(sub.channelId).map { item ->
+                                    item.copy(
+                                        channelName = item.channelName.ifBlank { sub.channelName },
+                                        channelId = item.channelId.ifBlank { sub.channelId },
+                                        channelAvatarUrl = item.channelAvatarUrl.ifBlank { sub.avatarUrl }
+                                    )
                                 }
                             }.getOrDefault(emptyList())
                         }
-                    }.awaitAll().flatten()
-                }
-                if (allVideos.isNotEmpty()) {
-                    val filtered = applyShortsFilter(allVideos, settings.hideShorts)
-                        .distinctBy { it.videoId }
-                    return@withContext Result.success(filtered)
-                }
-            } catch (_: Throwable) {
-                // try next instance
+                    }.awaitAll().flatten().distinctBy { it.videoId }
+                }.let { applyShortsFilter(it, settings.hideShorts) }
             }
         }
-        Result.failure(IllegalStateException("Could not refresh subscription uploads right now."))
-    }
 
-    suspend fun fetchVideoDetail(
-        fallbackItem: VideoItem,
-        settings: UserSettings
-    ): Result<VideoDetail> = withContext(Dispatchers.IO) {
-        // Direct stream URL shortcut
-        if (fallbackItem.directStreamUrl != null) {
-            return@withContext Result.success(
-                VideoDetail(
+    suspend fun fetchVideoDetail(fallbackItem: VideoItem, settings: UserSettings): Result<VideoDetail> =
+        withContext(Dispatchers.IO) {
+            if (fallbackItem.directStreamUrl != null) {
+                return@withContext Result.success(VideoDetail(
                     video = fallbackItem,
                     description = "Direct media stream: ${fallbackItem.directStreamUrl}",
-                    streamOptions = listOf(
-                        StreamOption(
-                            label = "Direct Stream",
-                            url = fallbackItem.directStreamUrl,
-                            mimeType = "video/mp4",
-                            isHls = fallbackItem.directStreamUrl.contains(".m3u8", true)
-                        )
-                    )
-                )
-            )
-        }
-
-        coroutineScope {
-            val sponsorDeferred = async {
-                if (settings.sponsorBlockEnabled) {
-                    fetchSponsorSegments(fallbackItem.videoId, settings.enabledSponsorCategories)
-                } else {
-                    emptyList()
-                }
+                    streamOptions = listOf(StreamOption(
+                        label = "Direct Stream", url = fallbackItem.directStreamUrl,
+                        mimeType = if (fallbackItem.directStreamUrl.contains(".m3u8", true)) "application/x-mpegURL" else "video/mp4",
+                        isHls = fallbackItem.directStreamUrl.contains(".m3u8", true)
+                    ))
+                ))
             }
-            val deArrowDeferred = async {
-                if (settings.deArrowEnabled) fetchDeArrowTitle(fallbackItem.videoId) else null
-            }
-            val dislikeDeferred = async {
-                if (settings.returnDislikeEnabled) fetchDislikeCount(fallbackItem.videoId) else null
-            }
-
-            val instances = orderedInstances(settings.instanceBaseUrl)
-            var detail: VideoDetail? = null
-            var lastError: Throwable? = null
-
-            for (instance in instances) {
-                try {
-                    detail = when (instance.type) {
-                        InstanceType.INVIDIOUS -> {
-                            val dto = NetworkClient.invidiousApi(instance.baseUrl)
-                                .getVideoDetail(fallbackItem.videoId)
-                            val streamOptions = buildList {
-                                dto.hlsUrl?.takeIf { it.isNotBlank() }?.let { hls ->
-                                    add(
-                                        StreamOption(
-                                            label = "Auto (HLS)",
-                                            url = absolutizeUrl(instance.baseUrl, hls),
-                                            mimeType = "application/x-mpegURL",
-                                            isHls = true
-                                        )
-                                    )
-                                }
-                                dto.formatStreams.orEmpty().forEach { stream ->
-                                    val url = stream.url ?: return@forEach
-                                    add(
-                                        StreamOption(
-                                            label = stream.qualityLabel ?: stream.quality ?: "MP4",
-                                            url = absolutizeUrl(instance.baseUrl, url),
-                                            mimeType = stream.type ?: "video/mp4"
-                                        )
-                                    )
-                                }
-                                dto.adaptiveFormats.orEmpty()
-                                    .firstOrNull { it.audioQuality != null && it.url != null }
-                                    ?.let { audio ->
-                                        add(
-                                            StreamOption(
-                                                label = "Audio Only",
-                                                url = absolutizeUrl(instance.baseUrl, audio.url!!),
-                                                mimeType = audio.type ?: "audio/mp4",
-                                                isAudioOnly = true
-                                            )
-                                        )
-                                    }
-                            }
-                            if (streamOptions.isEmpty()) {
-                                throw IllegalStateException("No playable streams from ${instance.name}")
-                            }
-                            val originalTitle = dto.title ?: fallbackItem.title
-                            val thumb = dto.videoThumbnails.orEmpty()
-                                .firstOrNull { it.quality == "maxresdefault" || it.quality == "high" }?.url
-                                ?: dto.videoThumbnails.orEmpty().firstOrNull()?.url
-                                ?: fallbackItem.thumbnailUrl
-                            val avatar = dto.authorThumbnails.orEmpty().lastOrNull()?.url
-                                ?: fallbackItem.channelAvatarUrl
-                            val item = fallbackItem.copy(
-                                title = originalTitle,
-                                originalTitle = originalTitle,
-                                channelName = dto.author ?: fallbackItem.channelName,
-                                channelId = dto.authorId ?: fallbackItem.channelId,
-                                channelAvatarUrl = absolutizeUrl(instance.baseUrl, avatar),
-                                thumbnailUrl = absolutizeUrl(instance.baseUrl, thumb),
-                                durationSeconds = dto.lengthSeconds ?: fallbackItem.durationSeconds,
-                                viewCount = dto.viewCount ?: fallbackItem.viewCount,
-                                publishedText = dto.publishedText ?: fallbackItem.publishedText
-                            )
-                            val related = applyShortsFilter(
-                                dto.recommendedVideos.orEmpty().mapNotNull { it.toVideoItem(instance.baseUrl) },
-                                settings.hideShorts
-                            )
-                            VideoDetail(
-                                video = item,
-                                description = dto.description.orEmpty(),
-                                likeCount = dto.likeCount ?: 0L,
-                                subscriberCountText = dto.subCountText.orEmpty(),
-                                hlsUrl = dto.hlsUrl?.let { absolutizeUrl(instance.baseUrl, it) },
-                                streamOptions = streamOptions,
-                                relatedVideos = related
-                            )
-                        }
-
-                        InstanceType.PIPED -> {
-                            val dto = NetworkClient.pipedApi(instance.baseUrl)
-                                .getStreamDetail(fallbackItem.videoId)
-                            val streamOptions = buildList {
-                                dto.hls?.takeIf { it.isNotBlank() }?.let { hls ->
-                                    add(
-                                        StreamOption(
-                                            label = "Auto (HLS)",
-                                            url = hls,
-                                            mimeType = "application/x-mpegURL",
-                                            isHls = true
-                                        )
-                                    )
-                                }
-                                dto.videoStreams.orEmpty()
-                                    .filter { it.videoOnly != true && !it.url.isNullOrBlank() }
-                                    .forEach { stream ->
-                                        add(
-                                            StreamOption(
-                                                label = stream.quality ?: stream.format ?: "Video",
-                                                url = stream.url!!,
-                                                mimeType = stream.mimeType ?: "video/mp4"
-                                            )
-                                        )
-                                    }
-                                dto.audioStreams.orEmpty()
-                                    .firstOrNull { !it.url.isNullOrBlank() }
-                                    ?.let { audio ->
-                                        add(
-                                            StreamOption(
-                                                label = "Audio Only (${audio.quality ?: "HQ"})",
-                                                url = audio.url!!,
-                                                mimeType = audio.mimeType ?: "audio/mp4",
-                                                isAudioOnly = true
-                                            )
-                                        )
-                                    }
-                            }
-                            if (streamOptions.isEmpty()) {
-                                throw IllegalStateException("No playable streams from ${instance.name}")
-                            }
-                            val originalTitle = dto.title ?: fallbackItem.title
-                            val item = fallbackItem.copy(
-                                title = originalTitle,
-                                originalTitle = originalTitle,
-                                channelName = dto.uploader ?: fallbackItem.channelName,
-                                channelId = dto.uploaderUrl?.substringAfterLast('/') ?: fallbackItem.channelId,
-                                channelAvatarUrl = dto.uploaderAvatar ?: fallbackItem.channelAvatarUrl,
-                                thumbnailUrl = dto.thumbnailUrl ?: fallbackItem.thumbnailUrl,
-                                durationSeconds = dto.duration ?: fallbackItem.durationSeconds,
-                                viewCount = dto.views ?: fallbackItem.viewCount,
-                                publishedText = dto.uploadDate ?: fallbackItem.publishedText
-                            )
-                            val related = applyShortsFilter(
-                                dto.relatedStreams.orEmpty().mapNotNull { it.toVideoItem(instance.baseUrl) },
-                                settings.hideShorts
-                            )
-                            VideoDetail(
-                                video = item,
-                                description = dto.description.orEmpty(),
-                                likeCount = dto.likes ?: 0L,
-                                dislikeCount = dto.dislikes,
-                                subscriberCountText = dto.uploaderSubscriberCount?.let { formatCompactCount(it) + " subscribers" }.orEmpty(),
-                                hlsUrl = dto.hls,
-                                streamOptions = streamOptions,
-                                relatedVideos = related
-                            )
-                        }
-                    }
-                    break
-                } catch (t: Throwable) {
-                    lastError = t
-                }
-            }
-
-            val segments = sponsorDeferred.await()
-            val deArrowTitle = deArrowDeferred.await()
-            val dislikeStats = dislikeDeferred.await()
-
-            val resolvedDetail = detail
-            if (resolvedDetail != null) {
-                val updatedVideo = if (!deArrowTitle.isNullOrBlank()) {
-                    resolvedDetail.video.copy(
-                        title = deArrowTitle,
-                        isDeArrowTitle = true
-                    )
-                } else {
-                    resolvedDetail.video
-                }
-                Result.success(
-                    resolvedDetail.copy(
-                        video = updatedVideo,
+            coroutineScope {
+                val sponsorDeferred = async { if (settings.sponsorBlockEnabled) fetchSponsorSegments(fallbackItem.videoId, settings.enabledSponsorCategories) else emptyList() }
+                val deArrowDeferred = async { if (settings.deArrowEnabled) fetchDeArrowTitle(fallbackItem.videoId) else null }
+                val dislikeDeferred = async { if (settings.returnDislikeEnabled) fetchDislikeCount(fallbackItem.videoId) else null }
+                val extracted = runCatching { InnerTubeApi.video(fallbackItem.videoId) }
+                val segments = sponsorDeferred.await()
+                val cleanTitle = deArrowDeferred.await()
+                val dislikes = dislikeDeferred.await()
+                extracted.map { detail ->
+                    detail.copy(
+                        video = detail.video.copy(
+                            channelAvatarUrl = fallbackItem.channelAvatarUrl.ifBlank { detail.video.channelAvatarUrl },
+                            title = cleanTitle?.takeIf { it.isNotBlank() } ?: detail.video.title,
+                            isDeArrowTitle = !cleanTitle.isNullOrBlank()
+                        ),
                         sponsorSegments = segments,
-                        deArrowTitle = deArrowTitle,
-                        dislikeCount = dislikeStats?.dislikes ?: resolvedDetail.dislikeCount,
-                        likeCount = if (resolvedDetail.likeCount > 0L) resolvedDetail.likeCount else (dislikeStats?.likes ?: 0L)
+                        deArrowTitle = cleanTitle,
+                        dislikeCount = dislikes?.dislikes ?: detail.dislikeCount,
+                        likeCount = if (detail.likeCount > 0L) detail.likeCount else (dislikes?.likes ?: 0L)
                     )
-                )
-            } else {
-                Result.failure(lastError ?: IllegalStateException("Failed to load video stream"))
+                }
             }
         }
-    }
 
-    suspend fun testInstanceConnectivity(instanceUrl: String): Result<Int> = withContext(Dispatchers.IO) {
-        val start = System.currentTimeMillis()
-        try {
-            if (instanceUrl.contains("piped", ignoreCase = true)) {
-                NetworkClient.pipedApi(instanceUrl).getTrending()
-            } else {
-                NetworkClient.invidiousApi(instanceUrl).getTrending()
-            }
-            Result.success((System.currentTimeMillis() - start).toInt())
-        } catch (t: Throwable) {
-            Result.failure(t)
-        }
-    }
+    suspend fun testInstanceConnectivity(instanceUrl: String): Result<Int> =
+        withContext(Dispatchers.IO) { runCatching { InnerTubeApi.testConnection() } }
 
     private suspend fun enrichTopWithDeArrow(items: List<VideoItem>): List<VideoItem> = coroutineScope {
         items.map { item ->
