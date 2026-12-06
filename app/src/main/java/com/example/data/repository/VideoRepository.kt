@@ -227,23 +227,30 @@ class VideoRepository(private val database: NewTubeDatabase) {
 
     suspend fun fetchSubscriptionsFeed(subscriptions: List<SubscriptionEntity>, settings: UserSettings): Result<List<VideoItem>> =
         withContext(Dispatchers.IO) {
-            if (subscriptions.isEmpty()) return@withContext Result.success(emptyList())
             runCatching {
-                coroutineScope {
-                    subscriptions.take(20).map { sub ->
-                        async {
-                            runCatching {
-                                InnerTubeApi.channelVideos(sub.channelId).map { item ->
-                                    item.copy(
-                                        channelName = item.channelName.ifBlank { sub.channelName },
-                                        channelId = item.channelId.ifBlank { sub.channelId },
-                                        channelAvatarUrl = item.channelAvatarUrl.ifBlank { sub.avatarUrl }
-                                    )
-                                }
-                            }.getOrDefault(emptyList())
-                        }
-                    }.awaitAll().flatten().distinctBy { it.videoId }
-                }.let { applyShortsFilter(it, settings.hideShorts) }
+                val accountFeed = if (com.example.data.auth.DeviceCodeAuthManager.currentAccessToken() != null) {
+                    runCatching { InnerTubeApi.subscriptionsFeed() }.getOrDefault(emptyList())
+                } else emptyList()
+                val items = if (accountFeed.isNotEmpty()) {
+                    accountFeed
+                } else if (subscriptions.isNotEmpty()) {
+                    coroutineScope {
+                        subscriptions.take(20).map { sub ->
+                            async {
+                                runCatching {
+                                    InnerTubeApi.channelVideos(sub.channelId).map { item ->
+                                        item.copy(
+                                            channelName = item.channelName.ifBlank { sub.channelName },
+                                            channelId = item.channelId.ifBlank { sub.channelId },
+                                            channelAvatarUrl = item.channelAvatarUrl.ifBlank { sub.avatarUrl }
+                                        )
+                                    }
+                                }.getOrDefault(emptyList())
+                            }
+                        }.awaitAll().flatten().distinctBy { it.videoId }
+                    }
+                } else emptyList()
+                applyShortsFilter(items, settings.hideShorts)
             }
         }
 
