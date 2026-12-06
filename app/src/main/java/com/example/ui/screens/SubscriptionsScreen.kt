@@ -88,10 +88,10 @@ fun SubscriptionsScreen(
             }
         }
 
-        if (subscriptions.isEmpty()) {
+        if (subscriptions.isEmpty() && uiState.feedVideos.isEmpty() && !uiState.isLoading) {
             EmptyStatePanel(
-                title = "No Channels Subscribed Yet",
-                subtitle = "Subscribe to creators from Search or the Watch screen. Subscriptions are stored privately on your device with zero tracking.",
+                title = "No Subscription Videos Yet",
+                subtitle = "Sign in with your YouTube account to load your subscriptions, or discover channels and subscribe.",
                 actionLabel = "Discover Channels",
                 onAction = onGoDiscover
             )
