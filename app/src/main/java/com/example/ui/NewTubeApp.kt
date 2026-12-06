@@ -158,6 +158,7 @@ fun NewTubeApp(
                                 subscriptions = subscriptions,
                                 onSelectCategory = viewModel::selectCategory,
                                 onRefreshFeed = { viewModel.loadHomeFeed() },
+                                onOpenNotifications = { viewModel.selectTab(AppTab.SUBSCRIPTIONS) },
                                 onSearchActiveChange = viewModel::setSearchActive,
                                 onSearchQueryChange = viewModel::updateSearchQuery,
                                 onSubmitSearch = { viewModel.submitSearch() },
