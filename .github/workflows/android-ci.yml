@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, "feature/youtube-device-code-signin" ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
