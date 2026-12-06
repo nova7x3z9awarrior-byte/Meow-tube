@@ -43,7 +43,7 @@ data class DeviceAccountState(
  * YouTube device-code sign-in based on the MediaServiceCore flow used by newtube-Suii.
  * OAuth credentials and tokens are encrypted with an Android Keystore AES-GCM key.
  */
-class DeviceCodeAuthManager(context: Context) {
+class DeviceCodeAuthManager private constructor(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("youtube_device_auth", Context.MODE_PRIVATE)
     private val httpClient = OkHttpClient.Builder().followRedirects(false).build()
@@ -187,13 +187,20 @@ class DeviceCodeAuthManager(context: Context) {
         String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)))
     }.getOrNull()
 
-    private companion object {
-        const val KEY_ALIAS = "meowtube-youtube-auth-v1"
-        const val KEY_CLIENT_ID = "client_id"
-        const val KEY_CLIENT_SECRET = "client_secret"
-        const val KEY_DEVICE_ID = "device_id"
-        const val KEY_ACCESS_TOKEN = "access_token"
-        const val KEY_REFRESH_TOKEN = "refresh_token"
-        const val KEY_EXPIRES_AT = "expires_at"
+    companion object {
+        @Volatile private var shared: DeviceCodeAuthManager? = null
+        fun get(context: Context): DeviceCodeAuthManager = shared ?: synchronized(this) {
+            shared ?: DeviceCodeAuthManager(context.applicationContext).also { shared = it }
+        }
+        suspend fun currentAccessToken(): String? = shared?.getAccessToken()
+        private const val KEY_ALIAS = "meowtube-youtube-auth-v1"
+        private const val KEY_CLIENT_ID = "client_id"
+        private const val KEY_CLIENT_SECRET = "client_secret"
+        private const val KEY_DEVICE_ID = "device_id"
+        private const val KEY_ACCESS_TOKEN = "access_token"
+        private const val KEY_REFRESH_TOKEN = "refresh_token"
+        private const val KEY_EXPIRES_AT = "expires_at"
     }
 }
+/*
+*/
