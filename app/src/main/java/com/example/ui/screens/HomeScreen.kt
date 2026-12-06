@@ -86,6 +86,7 @@ fun HomeScreen(
     subscriptions: List<SubscriptionEntity>,
     onSelectCategory: (FeedCategory) -> Unit,
     onRefreshFeed: () -> Unit,
+    onOpenNotifications: () -> Unit,
     onSearchActiveChange: (Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
@@ -195,6 +196,17 @@ fun HomeScreen(
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = "Refresh Home feed"
+                )
+            }
+            IconButton(
+                onClick = onOpenNotifications,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("home_notifications_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsNone,
+                    contentDescription = "Notifications and subscription updates"
                 )
             }
             IconButton(
