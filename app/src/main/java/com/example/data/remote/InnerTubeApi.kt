@@ -54,7 +54,13 @@ object InnerTubeApi {
             .build()
         NetworkClient.okHttpClient.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IOException("YouTube InnerTube HTTP ${response.code}")
+            if (!response.isSuccessful) {
+                val detail = body.replace(Regex("\\s+"), " ").take(260)
+                throw IOException(
+                    "YouTube InnerTube HTTP ${response.code}" +
+                        if (detail.isNotBlank()) ": $detail" else ""
+                )
+            }
             return JSONObject(body)
         }
     }
