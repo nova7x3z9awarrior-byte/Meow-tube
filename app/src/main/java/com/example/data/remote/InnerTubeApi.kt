@@ -118,6 +118,21 @@ object InnerTubeApi {
         search(query).first
     }
 
+    /** Signed-in YouTube subscriptions feed (separate from locally saved channel shortcuts). */
+    suspend fun subscriptionsFeed(): List<VideoItem> = withContext(Dispatchers.IO) {
+        var last: Throwable? = null
+        for (profile in profiles) {
+            try {
+                val root = post("browse", profile, requestBody(profile).put("browseId", "FEsubscriptions"))
+                val items = parseVideos(root)
+                if (items.isNotEmpty()) return@withContext items
+            } catch (error: Throwable) {
+                last = error
+            }
+        }
+        throw last ?: IOException("Unable to load the YouTube subscriptions feed")
+    }
+
     suspend fun channelVideos(channelId: String): List<VideoItem> = withContext(Dispatchers.IO) {
         val browseId = if (channelId.startsWith("UC")) channelId else "UC$channelId"
         var last: Throwable? = null
