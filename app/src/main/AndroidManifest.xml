@@ -18,6 +18,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
         <activity
+            android:name=".data.auth.DeviceCodeSignInActivity"
+            android:exported="false"
+            android:label="YouTube sign-in" />
+        <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
             android:exported="true"
