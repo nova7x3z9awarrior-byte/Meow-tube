@@ -141,11 +141,68 @@ class VideoRepository(private val database: NewTubeDatabase) {
     suspend fun fetchFeed(category: FeedCategory, settings: UserSettings): Result<List<VideoItem>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val items = InnerTubeApi.feed(category.label)
+                val items = try {
+                    InnerTubeApi.feed(category.label)
+                } catch (innerTubeError: Exception) {
+                    try {
+                        fetchCommunityFeed(category, settings.instanceBaseUrl)
+                    } catch (fallbackError: Exception) {
+                        throw java.io.IOException(
+                            "YouTube feed failed (${innerTubeError.message ?: "HTTP error"}); " +
+                                "backup instances also failed (${fallbackError.message ?: "connection error"}).",
+                            fallbackError
+                        )
+                    }
+                }
                 val filtered = applyShortsFilter(items, settings.hideShorts)
                 if (settings.deArrowEnabled) enrichTopWithDeArrow(filtered.take(10)) + filtered.drop(10) else filtered
             }
         }
+
+    private suspend fun fetchCommunityFeed(category: FeedCategory, primaryUrl: String): List<VideoItem> {
+        var lastError: Exception? = null
+        for (instance in orderedInstances(primaryUrl)) {
+            try {
+                val items = when (instance.type) {
+                    InstanceType.INVIDIOUS -> {
+                        val type = when (category) {
+                            FeedCategory.HOME, FeedCategory.TRENDING -> "default"
+                            FeedCategory.TECH -> "news"
+                            FeedCategory.MUSIC -> "music"
+                            FeedCategory.GAMING -> "gaming"
+                            FeedCategory.MOVIES -> "movies"
+                        }
+                        val api = NetworkClient.invidiousApi(instance.baseUrl)
+                        if (category == FeedCategory.TECH) {
+                            api.search("science technology", type = "video").mapNotNull { it.toVideoItem(instance.baseUrl) }
+                        } else {
+                            api.getTrending(type = type).mapNotNull { it.toVideoItem(instance.baseUrl) }
+                        }
+                    }
+                    InstanceType.PIPED -> {
+                        val api = NetworkClient.pipedApi(instance.baseUrl)
+                        if (category == FeedCategory.HOME || category == FeedCategory.TRENDING) {
+                            api.getTrending().mapNotNull { it.toVideoItem(instance.baseUrl) }
+                        } else {
+                            val query = when (category) {
+                                FeedCategory.TECH -> "science technology"
+                                FeedCategory.MUSIC -> "music"
+                                FeedCategory.GAMING -> "gaming"
+                                FeedCategory.MOVIES -> "movie trailers"
+                                else -> "popular videos"
+                            }
+                            api.search(query).items.orEmpty().mapNotNull { it.toVideoItem(instance.baseUrl) }
+                        }
+                    }
+                }
+                if (items.isNotEmpty()) return items.distinctBy { it.videoId }
+                lastError = java.io.IOException("${instance.name} returned an empty feed.")
+            } catch (error: Exception) {
+                lastError = error
+            }
+        }
+        throw lastError ?: java.io.IOException("No community backend returned videos.")
+    }
 
     suspend fun search(query: String, settings: UserSettings): Result<Pair<List<VideoItem>, List<ChannelSearchResult>>> =
         withContext(Dispatchers.IO) {
@@ -228,7 +285,20 @@ class VideoRepository(private val database: NewTubeDatabase) {
         }
 
     suspend fun testInstanceConnectivity(instanceUrl: String): Result<Int> =
-        withContext(Dispatchers.IO) { runCatching { InnerTubeApi.testConnection() } }
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val normalized = if (instanceUrl.endsWith("/")) instanceUrl else "${instanceUrl}/"
+                val known = CURATED_INSTANCES.firstOrNull { it.baseUrl.equals(normalized, true) }
+                val type = known?.type ?: if (normalized.contains("piped", true)) InstanceType.PIPED else InstanceType.INVIDIOUS
+                val started = System.currentTimeMillis()
+                val count = when (type) {
+                    InstanceType.PIPED -> NetworkClient.pipedApi(normalized).getTrending().size
+                    InstanceType.INVIDIOUS -> NetworkClient.invidiousApi(normalized).getTrending().size
+                }
+                if (count == 0) throw java.io.IOException("The selected instance returned no videos.")
+                (System.currentTimeMillis() - started).toInt()
+            }
+        }
 
     private suspend fun enrichTopWithDeArrow(items: List<VideoItem>): List<VideoItem> = coroutineScope {
         items.map { item ->
