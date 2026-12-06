@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import com.example.data.auth.DeviceCodeAuthManager
 import com.example.data.model.ChannelSearchResult
 import com.example.data.model.StreamOption
 import com.example.data.model.VideoDetail
@@ -40,7 +41,7 @@ object InnerTubeApi {
         put("request", JSONObject().put("useSsl", true))
     }
 
-    private fun post(path: String, profile: Profile, payload: JSONObject): JSONObject {
+    private suspend fun post(path: String, profile: Profile, payload: JSONObject): JSONObject {
         val request = Request.Builder()
             .url(ENDPOINT + path + "?prettyPrint=false")
             .header("User-Agent", profile.agent)
@@ -48,6 +49,7 @@ object InnerTubeApi {
             .header("X-YouTube-Client-Version", profile.version)
             .header("Origin", "https://www.youtube.com")
             .header("Referer", "https://www.youtube.com/")
+            .apply { DeviceCodeAuthManager.currentAccessToken()?.let { header("Authorization", "Bearer $it") } }
             .post(payload.toString().toRequestBody(jsonType))
             .build()
         NetworkClient.okHttpClient.newCall(request).execute().use { response ->
