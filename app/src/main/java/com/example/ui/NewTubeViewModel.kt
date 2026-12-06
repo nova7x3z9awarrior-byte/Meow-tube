@@ -315,10 +315,6 @@ class NewTubeViewModel(application: Application) : AndroidViewModel(application)
     fun refreshSubscriptionsFeed() {
         viewModelScope.launch {
             val subs = subscriptions.value
-            if (subs.isEmpty()) {
-                _subscriptionsUiState.update { it.copy(isLoading = false, feedVideos = emptyList(), error = null) }
-                return@launch
-            }
             _subscriptionsUiState.update { it.copy(isLoading = true, error = null) }
             repository.fetchSubscriptionsFeed(subs, settings.value)
                 .onSuccess { videos ->
