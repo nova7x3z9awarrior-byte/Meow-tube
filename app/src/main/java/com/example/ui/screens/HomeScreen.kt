@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,8 +44,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,14 +55,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
 import com.example.data.local.SavedVideoEntity
 import com.example.data.local.SubscriptionEntity
 import com.example.data.local.UserSettings
@@ -74,6 +85,7 @@ import com.example.ui.components.ChannelAvatar
 import com.example.ui.components.CompactVideoRow
 import com.example.ui.components.VideoFeedCard
 import com.example.ui.theme.SponsorEmerald
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -99,6 +111,24 @@ fun HomeScreen(
 ) {
     val savedIds = savedVideos.map { it.videoId }.toSet()
     val subscribedIds = subscriptions.map { it.channelId }.toSet()
+    var pullDistance by remember { mutableFloatStateOf(0f) }
+    val pullRefreshConnection = remember(onRefreshFeed, feedState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && feedState !is FeedUiState.Loading) {
+                    pullDistance = (pullDistance + available.y).coerceAtMost(180f)
+                } else if (available.y < 0f) {
+                    pullDistance = 0f
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (pullDistance >= 72f && feedState !is FeedUiState.Loading) onRefreshFeed()
+                pullDistance = 0f
+                return Velocity.Zero
+            }
+        }
+    }
 
     if (searchState.isActive) {
         BackHandler { onSearchActiveChange(false) }
@@ -138,16 +168,14 @@ fun HomeScreen(
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = "MeowTube logo",
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .padding(6.dp)
-                        .size(20.dp)
+                    tint = Color.White,
+                    modifier = Modifier.padding(6.dp).size(22.dp)
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = "MeowTube",
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -217,60 +245,62 @@ fun HomeScreen(
             }
         }
 
-        // Category Filter Row
+        // YouTube-style horizontally scrolling feed destinations.
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(bottom = 8.dp)
         ) {
             itemsIndexed(FeedCategory.entries.toList()) { index, category ->
                 if (index == 1) {
-                    FilterChip(
-                        selected = false,
-                        onClick = onOpenSubscriptions,
-                        label = { Text("Subs") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier.testTag("home_subs_chip")
-                    )
+                    val selected = false
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.clickable(onClick = onOpenSubscriptions)
+                    ) {
+                        Text(
+                            "Subs",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
                 val selected = category == selectedCategory
-                FilterChip(
-                    selected = selected,
-                    onClick = { onSelectCategory(category) },
-                    label = { Text(category.label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    modifier = Modifier.testTag("category_chip_${category.name}")
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .clickable { onSelectCategory(category) }
+                        .testTag("category_chip_${category.name}")
+                ) {
+                    Text(
+                        text = category.label,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
             if (settings.hideShorts) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.padding(top = 8.dp)
+                        modifier = Modifier.padding(top = 2.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.VisibilityOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Shorts Hidden",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Icon(Icons.Rounded.VisibilityOff, contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(14.dp))
+                            Text("Shorts Hidden", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -367,7 +397,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().nestedScroll(pullRefreshConnection)
                 ) {
                     items(feedState.videos, key = { it.videoId }) { video ->
                         VideoFeedCard(
