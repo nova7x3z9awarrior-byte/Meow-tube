@@ -58,7 +58,7 @@ class DeviceCodeSignInActivity : ComponentActivity() {
                         )
                         Spacer(Modifier.height(24.dp))
                         if (state.userCode != null) {
-                            Text(state.userCode, style = MaterialTheme.typography.headlineLarge)
+                            Text(state.userCode.orEmpty(), style = MaterialTheme.typography.headlineLarge)
                             Spacer(Modifier.height(12.dp))
                             OutlinedButton(onClick = { clipboard.setText(AnnotatedString(state.userCode.orEmpty())) }) {
                                 Text("Copy code")
