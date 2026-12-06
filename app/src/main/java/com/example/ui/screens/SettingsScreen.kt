@@ -107,19 +107,19 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsSectionCard(title = "Google Account") {
+            SettingsSectionCard(title = "YouTube Account") {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = if (googleAccount.isSignedIn) googleAccount.displayName ?: "Signed in" else "Sign in to your account",
+                        text = if (googleAccount.isSignedIn) googleAccount.displayName ?: "YouTube account connected" else "Connect your YouTube account",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     if (googleAccount.isSignedIn) {
                         Text(
-                            text = googleAccount.email.orEmpty(),
+                            text = "Your YouTube account is connected.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -129,7 +129,7 @@ fun SettingsScreen(
                         ) { Text("Sign out") }
                     } else {
                         Text(
-                            text = "Use your Google account to create an account profile in MeowTube. Firebase configuration is required before sign-in can work.",
+                            text = "Sign in securely with a YouTube activation code. Approve access on YouTube; MeowTube will finish connecting automatically.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -138,7 +138,7 @@ fun SettingsScreen(
                             enabled = !googleAccount.isLoading,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (googleAccount.isLoading) "Connecting..." else "Continue with Google")
+                            Text(if (googleAccount.isLoading) "Connecting..." else "Sign in with YouTube")
                         }
                     }
                     googleAccount.error?.let { message ->
